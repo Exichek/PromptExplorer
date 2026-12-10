@@ -12,6 +12,8 @@ from . import __version__
 from .constants import APP_NAME, DB_FILENAME, ORG_NAME, THEME_ICON_PX
 from .db import DB
 from .paths import app_data_dir
+from .ui.dialogs.civitai_dialog import CivitaiImportDialog
+from .ui.dialogs.prompt_dialog import PromptDialog
 from .ui.dialogs.startup_dialog import StartupDialog
 from .ui.image_preview import thumbnail_from_file
 from .ui.main_window import MainWindow
@@ -31,6 +33,25 @@ def _close_smoke_window(app: QApplication, window: MainWindow) -> None:
     QTimer.singleShot(0, confirm)
     if not window.close():
         app.exit(1)
+
+
+def _check_import_smoke(window: MainWindow) -> None:
+    """Проверить импорт и редактор внутри собранного приложения без сети."""
+    source = CivitaiImportDialog(window.icon, window.theme, window)
+    source.tabs.setCurrentIndex(1)
+    source.resolve_names.setChecked(False)
+    source.text.setPlainText('{"prompt":"forest", "steps":30, "cfgScale":0}')
+    source.prepare()
+    if source.draft is None or source.draft.metadata.get("cfg_scale") != "0":
+        raise RuntimeError("Проверка сборки: импорт Civitai недоступен.")
+    source.draft.preview = thumbnail_from_file(resource_path("resources/moon.png"))
+    editor = PromptDialog([], window.icon, window.theme, imported=source.draft)
+    editor.setParent(window, editor.windowFlags())
+    pid = window.db.create_imported_prompt(window.profile_id, editor.data(), editor.preview_data)
+    if not window.db.get_prompt(pid, window.profile_id).preview:
+        raise RuntimeError("Проверка сборки: превью импорта не сохранилось.")
+    source.deleteLater()
+    editor.deleteLater()
 
 
 def main() -> int:
@@ -137,6 +158,7 @@ def main() -> int:
             window.save_preview(thumbnail_from_file(resource_path("resources/moon.png")))
             if window.preview.image.pixmap().isNull():
                 raise RuntimeError("Проверка сборки: превью недоступно.")
+            _check_import_smoke(window)
             QTimer.singleShot(350, lambda: _close_smoke_window(app, window))
         return app.exec()
     except Exception:

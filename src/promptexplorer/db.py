@@ -383,6 +383,17 @@ class DB:
             )
             return prompt_id
 
+    def create_imported_prompt(self, profile_id: int, data: dict, preview: bytes | None) -> int:
+        """Создать проверенный черновик и превью одной транзакцией."""
+        with self._transaction():
+            self._require_profile(profile_id)
+            values = dict(data)
+            values["name"] = self._name(values["name"])
+            type_id = self._type_id(profile_id, values.pop("type_name").strip() or "Без категории")
+            values["created_at"] = values["updated_at"] = now_iso()
+            values["preview"] = preview
+            return self._insert_prompt(profile_id, type_id, values)
+
     def delete_prompt(self, profile_id: int, prompt_id: int | None) -> None:
         with self._transaction():
             self.conn.execute(

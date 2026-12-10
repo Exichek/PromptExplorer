@@ -19,7 +19,21 @@ def thumbnail_from_file(path: str) -> bytes:
     """Прочитать PNG/JPEG/WebP и сохранить небольшую самостоятельную PNG-миниатюру."""
     if Path(path).stat().st_size > 32 * 1024 * 1024:
         raise ValueError("Выберите изображение размером не больше 32 МБ.")
-    reader = QImageReader(path)
+    return _thumbnail(QImageReader(path))
+
+
+def thumbnail_from_bytes(data: bytes) -> bytes:
+    """Нормализовать сетевую картинку без создания временного файла."""
+    if len(data) > 32 * 1024 * 1024:
+        raise ValueError("Изображение больше 32 МБ.")
+    buffer = QBuffer()
+    buffer.setData(data)
+    buffer.open(QIODevice.ReadOnly)
+    return _thumbnail(QImageReader(buffer))
+
+
+def _thumbnail(reader: QImageReader) -> bytes:
+    """Проверить содержимое и ограничить размер независимо от источника."""
     reader.setAutoTransform(True)
     reader.setDecideFormatFromContent(True)
     if not reader.canRead() or bytes(reader.format()).lower() not in (b"png", b"jpeg", b"webp"):

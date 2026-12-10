@@ -1,0 +1,147 @@
+"""Выбрать способ импорта Civitai и подготовить черновик для редактора."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ...civitai import ImportedPrompt, parse_import
+from ..civitai_loader import CivitaiLoader
+from ..utils import theme_qss
+
+
+class MetadataPasteEdit(QPlainTextEdit):
+    """Сохранить скрытый JSON из HTML Copy All вместе с видимым текстом."""
+
+    def __init__(self):
+        super().__init__()
+        self.metadata_html = ""
+        self.textChanged.connect(self._edited)
+
+    def _edited(self):
+        self.metadata_html = ""
+
+    def insertFromMimeData(self, source):
+        # HTML относится ко всему Copy All, поэтому вставка заменяет старое содержимое.
+        self.setPlainText(source.text())
+        self.metadata_html = source.html() if source.hasHtml() else ""
+
+
+class CivitaiImportDialog(QDialog):
+    """Загрузить данные без автоматического сохранения и изменения коллекции."""
+
+    def __init__(self, icon, theme, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Импорт с Civitai")
+        self.setWindowIcon(icon)
+        self.setStyleSheet(theme_qss(theme))
+        self.resize(680, 520)
+        self.draft: ImportedPrompt | None = None
+        layout = QVBoxLayout(self)
+        hint = QLabel(
+            "Вставьте ссылку или нажмите Copy All на сайте. Затем проверьте заполненную форму."
+        )
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.tabs = QTabWidget()
+        link_page, copy_page = QWidget(), QWidget()
+        link_layout, copy_layout = QVBoxLayout(link_page), QVBoxLayout(copy_page)
+        self.url = QLineEdit()
+        self.url.setPlaceholderText("https://civitai.red/images/123")
+        self.include_preview = QCheckBox("Загрузить превью вместе с метаданными")
+        self.include_preview.setChecked(True)
+        link_layout.addWidget(QLabel("Ссылка на изображение:"))
+        link_layout.addWidget(self.url)
+        link_layout.addWidget(self.include_preview)
+        access_hint = QLabel(
+            "Если публичный API не отдаёт картинку или её параметры, используйте вкладку Copy All."
+        )
+        access_hint.setWordWrap(True)
+        link_layout.addWidget(access_hint)
+        link_layout.addStretch()
+        self.paste = QPushButton("Вставить из буфера обмена")
+        self.text = MetadataPasteEdit()
+        self.text.setPlaceholderText(
+            "На сайте: Generation data → Copy All. Здесь: Ctrl+V или кнопка выше."
+        )
+        self.paste.clicked.connect(
+            lambda: self.text.insertFromMimeData(QApplication.clipboard().mimeData())
+        )
+        self.copy_url = QLineEdit()
+        self.copy_url.setPlaceholderText("Ссылка на источник · необязательно")
+        self.resolve_names = QCheckBox("Уточнить названия моделей и LoRA через API")
+        self.resolve_names.setChecked(True)
+        copy_layout.addWidget(self.paste)
+        copy_layout.addWidget(self.text)
+        copy_layout.addWidget(self.copy_url)
+        copy_layout.addWidget(self.resolve_names)
+        copy_hint = QLabel(
+            "Copy All переносит доступные метаданные. Саму картинку можно добавить в следующем окне."
+        )
+        copy_hint.setWordWrap(True)
+        copy_layout.addWidget(copy_hint)
+        self.tabs.addTab(link_page, "По ссылке")
+        self.tabs.addTab(copy_page, "Copy All / JSON")
+        layout.addWidget(self.tabs)
+        self.status = QLabel("")
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(self.status)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.button(QDialogButtonBox.Ok).setText("Заполнить форму")
+        self.buttons.button(QDialogButtonBox.Cancel).setText("Отмена")
+        self.buttons.accepted.connect(self.prepare)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        self.loader = CivitaiLoader(self)
+        self.loader.loaded.connect(self._loaded)
+        self.loader.failed.connect(self._failed)
+        self.loader.progress.connect(self.status.setText)
+
+    def prepare(self):
+        """Загрузить ссылку или локально разобрать вставленные данные."""
+        try:
+            if self.tabs.currentIndex() == 0:
+                self._busy(True)
+                self.loader.start(self.url.text(), self.include_preview.isChecked())
+            else:
+                result = parse_import(
+                    self.text.toPlainText(),
+                    html=self.text.metadata_html,
+                    source_url=self.copy_url.text(),
+                )
+                if self.resolve_names.isChecked():
+                    self._busy(True)
+                    self.loader.start_paste(result)
+                else:
+                    self._loaded(result)
+        except ValueError as exc:
+            self._failed(str(exc))
+
+    def _busy(self, busy):
+        self.tabs.setEnabled(not busy)
+        self.buttons.button(QDialogButtonBox.Ok).setEnabled(not busy)
+
+    def _loaded(self, result):
+        self.draft = result
+        self._busy(False)
+        self.accept()
+
+    def _failed(self, message):
+        self.status.setText(message)
+        self._busy(False)
+
+    def reject(self):
+        self.loader.cancel()
+        super().reject()

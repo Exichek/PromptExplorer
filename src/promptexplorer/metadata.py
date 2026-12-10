@@ -14,6 +14,10 @@ GENERATION_FIELDS = (
     ("seed", "SEED", "Например, 147572794 или -1"),
     ("denoise", "DENOISE", "Например, 0.5"),
     ("quantity", "QUANTITY", "Например, 1"),
+    ("aspect_ratio", "ASPECTRATIO", "Например, 19:13"),
+    ("size", "SIZE", "Например, 1024x1024"),
+    ("upscaler", "UPSCALER", "Например, Remacri"),
+    ("source_url", "ИСТОЧНИК", "Ссылка на исходное изображение"),
 )
 
 
