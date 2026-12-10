@@ -33,6 +33,7 @@ from ..db import DB
 from ..metadata import GENERATION_FIELDS
 from ..models import Prompt
 from ..paths import now_iso
+from .dialogs.civitai_dialog import CivitaiImportDialog
 from .dialogs.prompt_dialog import PromptDialog
 from .image_preview import ImagePreview
 from .prompt_details import PromptDetails
@@ -272,6 +273,8 @@ class MainWindow(QMainWindow):
         self.btn_edit = QPushButton("Редактировать")
         self.btn_del = QPushButton("Удалить")
         self.btn_export = QPushButton("Выгрузить .txt")
+        self.btn_import = QPushButton("Импорт с Civitai")
+        self.btn_import.clicked.connect(self.import_civitai)
 
         self.btn_new.clicked.connect(self.create_prompt)
         self.btn_edit.clicked.connect(self.edit_prompt)
@@ -283,6 +286,7 @@ class MainWindow(QMainWindow):
         btn_row.addStretch(1)
 
         r.addLayout(btn_row)
+        r.addWidget(self.btn_import, 0, Qt.AlignLeft)
         self.copy_positive = self.detail.sections["positive"].copy_button
         self.copy_negative = self.detail.sections["negative"].copy_button
         details = QHBoxLayout()
@@ -572,6 +576,34 @@ class MainWindow(QMainWindow):
                     return
         self.refresh_all()
         self.select_prompt(pid)
+
+    def import_civitai(self) -> None:
+        """Предложить заполненную форму и сохранить импорт только после её принятия."""
+        source = CivitaiImportDialog(self.icon, self.theme, self)
+        center_dialog(source, self)
+        if source.exec() != QDialog.Accepted or source.draft is None:
+            source.deleteLater()
+            return
+        imported = source.draft
+        source.deleteLater()
+        types = [name for _, name in self.db.list_types(self.profile_id)]
+        editor = PromptDialog(types, self.icon, self.theme, imported=imported)
+        editor.setParent(self, editor.windowFlags())
+        center_dialog(editor, self)
+        while editor.exec() == QDialog.Accepted:
+            try:
+                pid = self.db.create_imported_prompt(
+                    self.profile_id, editor.data(), editor.preview_data
+                )
+            except Exception as exc:
+                logging.getLogger(__name__).exception("Не удалось сохранить импорт Civitai")
+                QMessageBox.critical(self, "Ошибка сохранения", str(exc))
+                continue
+            self.refresh_all()
+            self.select_prompt(pid)
+            self.statusBar().showMessage("Импорт с Civitai сохранён", 4000)
+            break
+        editor.deleteLater()
 
     def edit_prompt(self) -> None:
         pid = self.selected_prompt_id()

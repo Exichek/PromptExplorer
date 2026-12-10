@@ -27,7 +27,7 @@ def lora_resources(value: str) -> list[tuple[str, str | None]]:
     # Десятичная запятая после двоеточия не должна разделять два ресурса.
     display = re.sub(r"(:\s*[+-]?\d+),(\d+)(?=\s*(?:>|[,;\n]|$))", r"\1.\2", value)
     result = []
-    for resource in re.split(r"[,;\n]+", display):
+    for resource in re.findall(r"<lora:[^<>]+>|[^,;\n]+", display, re.IGNORECASE):
         original = resource.strip()
         if not original:
             continue
@@ -252,10 +252,14 @@ class PromptDetails(QScrollArea):
             item.widget().deleteLater()
         labels = {key: caption for key, caption, _ in GENERATION_FIELDS}
         ordered = [key for key, _, _ in GENERATION_FIELDS if key in prompt.metadata]
-        ordered.extend(key for key in prompt.metadata if key not in labels)
+        ordered.extend(
+            key for key in prompt.metadata if key not in labels and not key.startswith("_")
+        )
         for key in ordered:
+            value = prompt.metadata[key]
             chip = text_label(
-                f"{labels.get(key, key.upper())}: {prompt.metadata[key].upper()}", "MetadataBadge"
+                f"{labels.get(key, key.upper())}: {value if key == 'source_url' else value.upper()}",
+                "MetadataBadge",
             )
             chip.setMargin(0)
             chip.setIndent(0)

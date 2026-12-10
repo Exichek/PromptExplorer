@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGridLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -19,15 +20,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...civitai import ImportedPrompt
 from ...metadata import GENERATION_FIELDS
 from ...models import Prompt
+from ..image_preview import ImagePreview
 from ..utils import theme_qss
 
 
 class PromptDialog(QDialog):
     """Редактор промта, в котором обязательно только название."""
 
-    def __init__(self, types: list[str], icon: QIcon, theme: str, existing: Prompt | None = None):
+    def __init__(
+        self,
+        types: list[str],
+        icon: QIcon,
+        theme: str,
+        existing: Prompt | None = None,
+        *,
+        imported: ImportedPrompt | None = None,
+    ):
         super().__init__()
 
         self.setWindowTitle("Редактировать промт" if existing else "Новый промт")
@@ -117,10 +128,26 @@ class PromptDialog(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(fields)
-        root.addWidget(scroll)
+        row = QHBoxLayout()
+        row.addWidget(scroll, 1)
+        self.preview_data = imported.preview if imported else None
+        if imported:
+            self.setWindowTitle("Проверить импорт с Civitai")
+            self.import_preview = ImagePreview()
+            self.import_preview.set_image(self.preview_data)
+            self.import_preview.image_selected.connect(self._set_preview)
+            self.import_preview.remove_requested.connect(lambda: self._set_preview(None))
+            row.addWidget(self.import_preview)
+            if imported.warnings:
+                hint.setText("Проверьте импорт. " + " ".join(imported.warnings))
+            else:
+                hint.setText("Проверьте импорт. Запись появится в коллекции после сохранения.")
+        root.addLayout(row)
         root.addWidget(self.buttons)
         self.setMinimumWidth(500)
         self.resize(700, 720)
+        if imported:
+            self.resize(940, 760)
         save_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         save_shortcut.activated.connect(self._validate_then_accept)
 
@@ -136,11 +163,25 @@ class PromptDialog(QDialog):
             self.negative.setPlainText(existing.negative)
             for key, control in self.metadata_inputs.items():
                 control.setText(existing.metadata.get(key, ""))
+        elif imported:
+            self.name.setText(imported.name)
+            self.model.setText(imported.model)
+            self.lora.setPlainText(imported.lora)
+            self.positive.setPlainText(imported.positive)
+            self.negative.setPlainText(imported.negative)
+            self._extra_metadata = {k: v for k, v in imported.metadata.items() if k not in known}
+            for key, control in self.metadata_inputs.items():
+                control.setText(imported.metadata.get(key, ""))
         self._initial_data = self.data()
+        self._initial_preview = self.preview_data
+
+    def _set_preview(self, data):
+        self.preview_data = data
+        self.import_preview.set_image(data)
 
     def reject(self) -> None:
         """Предупредить о потере несохранённых изменений при закрытии редактора."""
-        if self.data() != self._initial_data:
+        if self.data() != self._initial_data or self.preview_data != self._initial_preview:
             answer = QMessageBox.question(
                 self,
                 "Несохранённые изменения",

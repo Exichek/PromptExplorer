@@ -1,6 +1,7 @@
 """Создать снимки интерфейса на демонстрационных данных без пользовательской базы."""
 
 import argparse
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -11,7 +12,9 @@ from PySide6.QtCore import QLibraryInfo, QSettings, QTimer, QTranslator
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QImage, QLinearGradient, QPainter
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from promptexplorer.civitai import parse_import
 from promptexplorer.db import DB
+from promptexplorer.ui.dialogs.civitai_dialog import CivitaiImportDialog
 from promptexplorer.ui.dialogs.prompt_dialog import PromptDialog
 from promptexplorer.ui.dialogs.startup_dialog import StartupDialog
 from promptexplorer.ui.image_preview import thumbnail_from_file
@@ -164,6 +167,40 @@ def main():
             app.processEvents()
             dialog.grab().save(str(output / "PromptExplorer-metadata-editor.png"))
             dialog.close()
+            import_meta = {
+                "prompt": "night city, soft window light, architectural detail",
+                "negativePrompt": "blur, noise, artifacts",
+                "resources": [
+                    {"type": "checkpoint", "name": "SDXL 1.0"},
+                    {"type": "lora", "name": "night-lighting", "weight": 0.4},
+                ],
+                "steps": 30,
+                "sampler": "Euler A",
+                "cfgScale": 4,
+                "clipSkip": 2,
+                "seed": 147572794,
+                "aspectRatio": "4:5",
+                "workflow": "txt2img-hires",
+                "upscaler": "Remacri",
+            }
+            source_dialog = CivitaiImportDialog(icon, "dark")
+            source_dialog.tabs.setCurrentIndex(1)
+            source_dialog.text.setPlainText(json.dumps(import_meta, ensure_ascii=False, indent=2))
+            source_dialog.resolve_names.setChecked(False)
+            source_dialog.show()
+            app.processEvents()
+            source_dialog.grab().save(str(output / "PromptExplorer-civitai-import.png"))
+            source_dialog.close()
+            source_dialog.deleteLater()
+            imported = parse_import(json.dumps(import_meta))
+            imported.preview = thumbnail_from_file(str(art_path))
+            review = PromptDialog(["Пейзажи"], icon, "dark", imported=imported)
+            review.setParent(window, review.windowFlags())
+            review.show()
+            app.processEvents()
+            review.grab().save(str(output / "PromptExplorer-civitai-review.png"))
+            review.close()
+            review.deleteLater()
             startup = StartupDialog(db, icon, "light")
             startup.show()
             app.processEvents()

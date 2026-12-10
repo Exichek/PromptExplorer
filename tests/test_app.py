@@ -4,6 +4,8 @@ import os
 import subprocess
 import sys
 
+from promptexplorer import __version__
+
 
 def test_smoke_launch_isolated_from_selected_library(tmp_path):
     directory = tmp_path / "не трогать"
@@ -37,5 +39,5 @@ def test_version_does_not_create_data(tmp_path):
         timeout=15,
     )
     assert result.returncode == 0
-    assert b"0.10.3" in result.stdout
+    assert __version__.encode() in result.stdout
     assert not directory.exists()
