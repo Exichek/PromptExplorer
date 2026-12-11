@@ -162,6 +162,8 @@ def main() -> int:
             theme,
         )
         window.show()
+        if not smoke:
+            window.watch_browser_imports(data_dir)
         if smoke:
             window.search.setText("тестовый")
             window.refresh_list()

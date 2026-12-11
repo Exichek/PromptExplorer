@@ -1,7 +1,8 @@
+import json
 import logging
 from datetime import datetime
 
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QLockFile, QPoint, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -28,6 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..browser_bridge import inbox_path, validate_record
+from ..civitai import MAX_IMPORT_BYTES
 from ..constants import APP_NAME, THEME_BTN_SIZE, THEME_ICON_PX
 from ..db import DB
 from ..metadata import GENERATION_FIELDS
@@ -156,6 +159,9 @@ class MainWindow(QMainWindow):
         backup_button = QPushButton("Резервная копия")
         backup_button.clicked.connect(self.backup_database)
         tb.addWidget(backup_button)
+        extension_button = QPushButton("Расширение Chrome")
+        extension_button.clicked.connect(self.setup_chrome)
+        tb.addWidget(extension_button)
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -586,6 +592,19 @@ class MainWindow(QMainWindow):
             return
         imported = source.draft
         source.deleteLater()
+        self.review_import(imported)
+
+    def setup_chrome(self):
+        """Показать настройку встроенного комплекта расширения по нажатию пользователя."""
+        from .dialogs.chrome_setup import ChromeSetupDialog
+
+        dialog = ChromeSetupDialog(self.theme, self)
+        center_dialog(dialog, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def review_import(self, imported) -> None:
+        """Проверить и сохранить черновик независимо от источника его получения."""
         types = [name for _, name in self.db.list_types(self.profile_id)]
         editor = PromptDialog(types, self.icon, self.theme, imported=imported)
         editor.setParent(self, editor.windowFlags())
@@ -604,6 +623,57 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Импорт с Civitai сохранён", 4000)
             break
         editor.deleteLater()
+
+    def watch_browser_imports(self, directory):
+        """Получать локальные черновики расширения только в рабочем окне профиля."""
+        self.browser_inbox = inbox_path(directory)
+        self.browser_import_timer = QTimer(self)
+        self.browser_import_timer.setInterval(1000)
+        self.browser_import_timer.timeout.connect(self.poll_browser_imports)
+        self.browser_import_timer.start()
+
+    def poll_browser_imports(self):
+        if QApplication.activeModalWidget() is not None or not self.browser_inbox.exists():
+            return
+        for path in sorted(self.browser_inbox.glob("*.json")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            lock = QLockFile(str(path) + ".lock")
+            if not lock.tryLock(0):
+                continue
+            try:
+                try:
+                    with path.open("rb") as stream:
+                        payload = stream.read(MAX_IMPORT_BYTES + 1)
+                    if len(payload) > MAX_IMPORT_BYTES:
+                        raise ValueError("Слишком большой черновик расширения.")
+                    record = validate_record(json.loads(payload))
+                except (OSError, ValueError, TypeError, RecursionError):
+                    # Не удаляем повреждённые данные и не предлагаем их каждую секунду.
+                    if path.exists():
+                        path.rename(path.with_suffix(".invalid"))
+                    self.statusBar().showMessage(
+                        "Повреждённый импорт оставлен в локальной очереди для проверки.", 10000
+                    )
+                    return
+                source = CivitaiImportDialog(self.icon, self.theme, self)
+                source.text.setPlainText(json.dumps(record, ensure_ascii=False))
+                source.resolve_names.setChecked(False)
+                center_dialog(source, self)
+                self.showNormal()
+                self.raise_()
+                self.activateWindow()
+                QTimer.singleShot(0, source.prepare)
+                try:
+                    if source.exec() == QDialog.Accepted and source.draft is not None:
+                        self.review_import(source.draft)
+                    # Сохранение либо явная отмена завершили обработку этого черновика.
+                    path.unlink(missing_ok=True)
+                finally:
+                    source.deleteLater()
+            finally:
+                lock.unlock()
+            return
 
     def edit_prompt(self) -> None:
         pid = self.selected_prompt_id()

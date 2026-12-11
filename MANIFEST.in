@@ -1,4 +1,6 @@
 include AGENTS.md CHANGELOG.md PromptExplorer.spec requirements.txt requirements-dev.lock run.py
+include BrowserHost.spec
+recursive-include browser-extension *
 recursive-include docs *.md
 recursive-include scripts *.py
 recursive-include tests *.py

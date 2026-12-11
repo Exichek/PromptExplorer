@@ -9,6 +9,7 @@ build/
 dist/
 *.spec
 !PromptExplorer.spec
+!BrowserHost.spec
 *.manifest
 *.toc
 
