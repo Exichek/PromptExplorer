@@ -3,7 +3,8 @@
 import re
 from html import escape
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -12,10 +13,12 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from ..civitai import image_link
 from ..metadata import GENERATION_FIELDS
 from ..models import Prompt
 from .flow_layout import FlowLayout
@@ -138,6 +141,31 @@ class PromptDetails(QScrollArea):
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(18)
         self.title = text_label("", "PromptTitle")
+        self.source_button = QToolButton()
+        self.source_button.setFixedSize(34, 34)
+        self.source_button.setToolTip("Открыть арт на Civitai")
+        self.source_button.setAccessibleName("Открыть арт на Civitai")
+        self.source_button.setStyleSheet(
+            "QToolButton {background:#343a40;border:0;border-radius:17px;} QToolButton:hover {background:#466481;}"
+        )
+        pixmap = QPixmap(24, 24)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor("#eeeeee"), 1.7))
+        path = QPainterPath()
+        path.moveTo(4, 19)
+        path.cubicTo(4, 11, 8, 7, 15, 7)
+        path.lineTo(15, 3)
+        path.lineTo(21, 10)
+        path.lineTo(15, 16)
+        path.lineTo(15, 12)
+        path.cubicTo(10, 12, 7, 14, 4, 19)
+        painter.drawPath(path)
+        painter.end()
+        self.source_button.setIcon(QIcon(pixmap))
+        self.source_button.clicked.connect(self.open_source)
+        self._source_url = ""
         self.category = QLabel()
         self.category.setTextFormat(Qt.PlainText)
         self.category.setObjectName("ResourceBadge")
@@ -164,7 +192,10 @@ class PromptDetails(QScrollArea):
         self.metadata_flow = FlowLayout(self.metadata_chips)
         metadata_layout.addWidget(metadata_title)
         metadata_layout.addWidget(self.metadata_chips)
-        content.addWidget(self.title)
+        title_row = QHBoxLayout()
+        title_row.addWidget(self.title, 1)
+        title_row.addWidget(self.source_button, 0, Qt.AlignTop)
+        content.addLayout(title_row)
         content.addWidget(self.category)
         content.addWidget(resources_title)
         content.addWidget(self.resource_box)
@@ -231,6 +262,11 @@ class PromptDetails(QScrollArea):
         self.empty.hide()
         self.content.show()
         self.title.setText(prompt.name)
+        try:
+            self._source_url = image_link(prompt.metadata.get("source_url", ""))[0]
+        except ValueError:
+            self._source_url = ""
+        self.source_button.setVisible(bool(self._source_url))
         self.category.setText(prompt.type)
         while self.resources.count():
             item = self.resources.takeAt(0)
@@ -256,6 +292,8 @@ class PromptDetails(QScrollArea):
             key for key in prompt.metadata if key not in labels and not key.startswith("_")
         )
         for key in ordered:
+            if key == "source_url":
+                continue
             value = prompt.metadata[key]
             chip = text_label(
                 f"{labels.get(key, key.upper())}: {value if key == 'source_url' else value.upper()}",
@@ -265,6 +303,11 @@ class PromptDetails(QScrollArea):
             chip.setIndent(0)
             chip.setToolTip("<qt>" + escape(prompt.metadata[key]) + "</qt>")
             self.metadata_flow.addWidget(chip)
-        self.metadata_box.setVisible(bool(prompt.metadata))
+        self.metadata_box.setVisible(self.metadata_flow.count() > 0)
         self.updated.setText(f"Обновлён: {prompt.updated_at}")
         self.verticalScrollBar().setValue(0)
+
+    def open_source(self):
+        """Открыть проверенную ссылку исходного арта по нажатию кнопки."""
+        if self._source_url:
+            QDesktopServices.openUrl(QUrl(self._source_url))
