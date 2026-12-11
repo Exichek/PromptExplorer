@@ -19,7 +19,10 @@ def main():
     app = QApplication([])
     with tempfile.TemporaryDirectory() as folder:
         os.environ["PROMPTEXPLORER_DATA_DIR"] = folder
-        browser = CivitaiBrowserDialog("https://civitai.com/images/123", "dark", navigate=False)
+        browser = CivitaiBrowserDialog(
+            "https://civitai.com/images/123", "dark", navigate=False, persistent=False
+        )
+        assert browser.profile.isOffTheRecord()
         data = {
             "meta": {"prompt": "forest", "steps": 30},
             "resources": [

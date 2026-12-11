@@ -28,7 +28,7 @@ def native_export_script() -> str:
 class CivitaiBrowserDialog(QDialog):
     """Предложить вход на сайте и получить JSON только после проверки своей сессии."""
 
-    def __init__(self, source_url, theme, parent=None, *, navigate=True):
+    def __init__(self, source_url, theme, parent=None, *, navigate=True, persistent=True):
         super().__init__(parent)
         # Chromium загружается только при открытии входа; обычный редактор от него не зависит.
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -52,13 +52,17 @@ class CivitaiBrowserDialog(QDialog):
 
         owner = QApplication.instance()
         directory = Path(app_data_dir()) / "civitai-session"
-        key = str(directory)
+        key = str(directory) + ("" if persistent else ":memory")
         profiles = getattr(owner, "_civitai_profiles", {})
         if key not in profiles:
-            profile = QWebEngineProfile("PromptExplorer-Civitai", owner)
-            profile.setPersistentStoragePath(str(directory / "storage"))
-            profile.setCachePath(str(directory / "cache"))
-            profile.setPersistentCookiesPolicy(QWebEngineProfile.AllowPersistentCookies)
+            if persistent:
+                profile = QWebEngineProfile("PromptExplorer-Civitai", owner)
+                profile.setPersistentStoragePath(str(directory / "storage"))
+                profile.setCachePath(str(directory / "cache"))
+                profile.setPersistentCookiesPolicy(QWebEngineProfile.AllowPersistentCookies)
+            else:
+                # Изолированные проверки не создают дисковую сессию и файлы cookies.
+                profile = QWebEngineProfile(owner)
             profiles[key] = profile
             owner._civitai_profiles = profiles
         self.profile = profiles[key]
