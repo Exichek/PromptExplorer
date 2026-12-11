@@ -136,18 +136,26 @@ def _load_json(text: str):
 def _automatic(text: str) -> dict:
     """Прочитать текстовый Copy All в формате Automatic1111, включая кавычки."""
     lines = text.strip().splitlines()
-    start = next(
-        (i for i in range(len(lines) - 1, -1, -1) if re.match(r"^Steps:\s*\d", lines[i])), None
-    )
-    if start is None:
+    if not text.strip():
+        raise ValueError("Буфер пуст. Скопируйте промт или Generation data → COPY ALL на сайте.")
+    if re.fullmatch(r"https?://\S+", text.strip()):
         raise ValueError(
-            "Вставьте результат Copy All: JSON или текст с параметрами Steps, Sampler…"
+            "Это ссылка. Используйте вкладку «По ссылке» или скопируйте данные картинки."
         )
-    body = "\n".join(lines[:start])
-    positive, marker, negative = body.partition("\nNegative prompt:")
-    if body.startswith("Negative prompt:"):
-        positive, marker, negative = "", "Negative prompt:", body[len("Negative prompt:") :]
-    result = {"prompt": positive.strip(), "negativePrompt": negative.strip() if marker else ""}
+    parameter = re.compile(
+        r"^\s*(?:Steps|Sampler|CFG\s*scale|Seed|Size|Model|Clip\s*skip|Denoising\s*strength|"
+        r"Workflow|Priority|baseModel|process|outputFormat|aspectRatio)\s*:",
+        re.IGNORECASE,
+    )
+    start = next((i for i, line in enumerate(lines) if parameter.match(line)), None)
+    body = "\n".join(lines[:start] if start is not None else lines)
+    parts = re.split(r"(?im)^\s*Negative prompt:\s*", body, maxsplit=1)
+    result = {
+        "prompt": parts[0].strip(),
+        "negativePrompt": parts[1].strip() if len(parts) > 1 else "",
+    }
+    if start is None:
+        return result
     # Запятая внутри строки JSON или скобок не разделяет параметры.
     tail = "\n".join(lines[start:])
     chunks, begin, depth, quoted, escaped = [], 0, 0, False, False
@@ -163,7 +171,7 @@ def _automatic(text: str) -> dict:
                 depth += 1
             elif char in "]}":
                 depth -= 1
-            elif char == "," and depth == 0:
+            elif char in ",\n" and depth == 0:
                 chunks.append(tail[begin:i])
                 begin = i + 1
     chunks.append(tail[begin:])
@@ -203,6 +211,8 @@ def resource_versions(item: dict) -> list[int]:
         return result
     for resource in resources:
         if isinstance(resource, dict):
+            if resource.get("name"):
+                continue
             version = resource.get("modelVersionId")
             if isinstance(version, int) and not isinstance(version, bool) and version > 0:
                 if version not in result:
@@ -259,7 +269,16 @@ def parse_import(
         if parser.value is not None:
             text = parser.value
     text = text.strip().lstrip("\ufeff")
-    raw = _load_json(text) if text.startswith(("{", "[")) else _automatic(text)
+    if text.startswith(("{", "[")):
+        try:
+            raw = _load_json(text)
+        except ValueError:
+            # Скобки в начале промта могут задавать вес тега, а не объект JSON.
+            if re.match(r'^(?:\{\s*["}]|\[\s*["{\]])', text):
+                raise
+            raw = _automatic(text)
+    else:
+        raw = _automatic(text)
     if not isinstance(raw, dict):
         raise ValueError("Ожидается объект метаданных одной картинки.")
     if "items" in raw:
@@ -279,6 +298,8 @@ def parse_import(
     if raw.get("type", "image") != "image" and "meta" in raw:
         raise ValueError("Импорт поддерживает только изображения.")
     result = ImportedPrompt(source_data=raw)
+    if not source_url and isinstance(raw.get("source_url"), str):
+        source_url = raw["source_url"]
     if not source_url and isinstance(raw.get("id"), int) and raw["id"] > 0:
         source_url = f"https://civitai.com/images/{raw['id']}"
     if source_url:
@@ -325,7 +346,7 @@ def parse_import(
             model = {}
         kind = str(resource.get("type") or model.get("type") or "resource").lower()
         name = _scalar(resource.get("name")) or _scalar(model.get("name"))
-        version_name = _scalar(version.get("name"))
+        version_name = _scalar(version.get("name")) or _scalar(resource.get("versionName"))
         if name and version_name:
             name += f" · {version_name}"
         if not name:
@@ -358,5 +379,14 @@ def parse_import(
         raise ValueError("Не найдены промт, ресурсы или параметры генерации.")
     if not result.positive:
         result.warnings.append("Positive отсутствует в источнике; поле оставлено пустым.")
+    if not resources:
+        result.warnings.append(
+            "Источник не передал список Resources used. Конкретный checkpoint, LoRA и их веса "
+            "можно перенести помощником для браузера или заполнить вручную."
+        )
+    if not set(result.metadata) - {"source_url"}:
+        result.warnings.append(
+            "Параметры генерации отсутствуют; перенесены только доступные тексты промтов."
+        )
     write_metadata(result.metadata)
     return result

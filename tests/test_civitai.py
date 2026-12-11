@@ -120,7 +120,6 @@ def test_text_copy_all_keeps_multiline_prompts_and_quoted_commas():
     "text",
     [
         "",
-        "just a prompt",
         "[]",
         "{}",
         '{"meta":null}',
@@ -450,3 +449,103 @@ def test_main_import_saves_only_reviewed_data(qapp, db, tmp_path, monkeypatch, s
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
     window.close()
     window.deleteLater()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "forest, river, soft light",
+        "{forest}, [river], (light:1.2)",
+        "[forest], river",
+        "night city\nwarm light",
+    ],
+)
+def test_plain_prompt_is_imported_without_invented_metadata(text):
+    result = parse_import(text)
+    assert result.positive == text
+    assert result.negative == result.model == result.lora == ""
+    assert result.metadata == {}
+    assert any("Resources used" in note for note in result.warnings)
+    assert any("Параметры генерации отсутствуют" in note for note in result.warnings)
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        "  Steps: 30, Sampler: Euler A, CFG scale: 4",
+        "Sampler: Euler A, Steps: 30, CFG scale: 4",
+        "steps: 30, sampler: Euler A, CFG scale: 4",
+        "Sampler: Euler A, CFG scale: 4",
+        "Sampler: Euler A\nCFG scale: 4\nSeed: 42",
+    ],
+)
+def test_parameter_order_and_missing_steps_do_not_break_copy_all(parameters):
+    result = parse_import("forest\nNegative prompt: blur\n" + parameters)
+    assert result.positive == "forest"
+    assert result.negative == "blur"
+    assert result.metadata["sampler"] == "Euler A"
+    assert result.metadata["cfg_scale"] == "4"
+
+
+def test_copy_all_base_model_does_not_invent_checkpoint_or_loras():
+    text = (
+        "forest, river\nNegative prompt: blur\nSteps: 30, baseModel: Illustrious, "
+        "CFG scale: 4, Sampler: Euler a, Seed: 37852336, process: txt2img, workflow: txt2img, "
+        "Size: 832x1216, draft: false, width: 832, height: 1216, quantity: 4, "
+        'aspectRatio: "13:19", outputFormat: jpeg, Clip skip: 2'
+    )
+    result = parse_import(text)
+    assert result.model == result.lora == ""
+    assert result.metadata["baseModel"] == "Illustrious"
+    assert result.metadata["aspect_ratio"] == "13:19"
+    assert result.metadata["draft"] == "false"
+    assert any("Resources used" in note for note in result.warnings)
+
+
+def test_helper_json_contains_exact_checkpoint_loras_weights_and_source(qapp):
+    item = {
+        "id": 123,
+        "type": "image",
+        "source_url": SOURCE,
+        "meta": {
+            "prompt": "forest",
+            "steps": 30,
+            "civitaiResources": [
+                {"type": "checkpoint", "name": "Forest", "versionName": "v1", "modelVersionId": 10},
+                {
+                    "type": "lora",
+                    "name": "Light",
+                    "versionName": "v2",
+                    "modelVersionId": 20,
+                    "weight": 0.35,
+                },
+                {"type": "lora", "name": "Detail", "modelVersionId": 21, "weight": 0},
+            ],
+        },
+    }
+    result = parse_import(json.dumps(item))
+    assert result.model == "Forest · v1"
+    assert lora_resources(result.lora) == [("Light · v2", "0.35"), ("Detail", "0")]
+    assert result.metadata["source_url"] == SOURCE
+    assert not result.warnings
+    loader = CivitaiLoader()
+    requests = mock_network(loader, [])
+    loaded = []
+    loader.loaded.connect(loaded.append)
+    loader.start_paste(result)
+    assert not requests
+    assert loaded[0].model == result.model
+
+
+def test_plain_paste_opens_review_with_explicit_missing_data_warning(qapp):
+    dialog = CivitaiImportDialog(QIcon(), "dark")
+    dialog.tabs.setCurrentIndex(1)
+    dialog.text.setPlainText("forest, soft light")
+    dialog.prepare()
+    assert dialog.result() == QDialog.Accepted
+    assert dialog.draft.positive == "forest, soft light"
+    assert dialog.draft.model == dialog.draft.lora == ""
+    editor = PromptDialog([], QIcon(), "dark", imported=dialog.draft)
+    assert any("Resources used" in label.text() for label in editor.findChildren(QLabel))
+    editor.deleteLater()
+    dialog.deleteLater()
