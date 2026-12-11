@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -47,7 +48,9 @@ def main():
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         QTimer.singleShot(500, app.quit)
         app.exec()
-    print("Проверен Chromium: сессия, запрос ресурсов и передача черновика")
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("Проверен Chromium: сессия, запрос ресурсов и передача черновика")
     return 0
 
 
