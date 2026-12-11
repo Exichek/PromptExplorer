@@ -20,7 +20,7 @@ promptexplorer = "promptexplorer.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-promptexplorer = ["resources/*.ico", "resources/*.png"]
+promptexplorer = ["resources/*.ico", "resources/*.png", "resources/*.js", "resources/*.html"]
 
 [tool.setuptools.dynamic]
 version = {attr = "promptexplorer.__version__"}
