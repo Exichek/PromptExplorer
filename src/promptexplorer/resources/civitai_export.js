@@ -81,6 +81,17 @@
     return record;
   }
 
+  function saveJson(record, env) {
+    // Файл создаётся только по нажатию пользователя, без отправки данных на сервер.
+    const blob = new env.Blob([JSON.stringify(record, null, 2)], {type: "application/json;charset=utf-8"});
+    const url = env.URL.createObjectURL(blob);
+    const link = env.document.createElement("a");
+    link.href = url;
+    link.download = "Civitai-" + record.id + ".json";
+    link.click();
+    env.setTimeout(() => env.URL.revokeObjectURL(url), 1000);
+  }
+
   function present(record, env) {
     const doc = env.document;
     doc.getElementById("promptexplorer-export")?.remove();
@@ -88,12 +99,13 @@
     host.id = "promptexplorer-export";
     host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#0009;display:grid;place-items:center";
     const root = host.attachShadow({ mode: "open" });
-    root.innerHTML = '<style>:host{font:15px system-ui;color:#eee}.box{background:#242730;border:1px solid #48505e;border-radius:16px;padding:24px;width:min(640px,85vw)}h2{margin-top:0}textarea{box-sizing:border-box;width:100%;height:220px;background:#17191f;color:#eee;border:1px solid #48505e;padding:12px;border-radius:8px}button{padding:10px 18px;margin:12px 8px 0 0;background:#315b85;color:white;border:0;border-radius:8px;cursor:pointer}</style><div class="box"><h2>В PromptExplorer</h2><p></p><textarea readonly aria-label="Метаданные для импорта"></textarea><div><button id="copy">Скопировать</button><button id="close">Закрыть</button></div><p id="status"></p></div>';
+    root.innerHTML = '<style>:host{font:15px system-ui;color:#eee}.box{background:#242730;border:1px solid #48505e;border-radius:16px;padding:24px;width:min(640px,85vw)}h2{margin-top:0}textarea{box-sizing:border-box;width:100%;height:220px;background:#17191f;color:#eee;border:1px solid #48505e;padding:12px;border-radius:8px}button{padding:10px 18px;margin:12px 8px 0 0;background:#315b85;color:white;border:0;border-radius:8px;cursor:pointer}</style><div class="box"><h2>В PromptExplorer</h2><p></p><textarea readonly aria-label="Метаданные для импорта"></textarea><div><button id="copy">Скопировать</button><button id="save">Сохранить JSON</button><button id="close">Закрыть</button></div><p id="status"></p></div>';
     const resources = record.meta.civitaiResources || record.meta.resources || [];
     root.querySelector("p").textContent = "Получено ресурсов: " + resources.length + ". В приложении: Импорт с Civitai → Copy All / JSON → Вставить из буфера обмена.";
     const text = JSON.stringify(record, null, 2);
     const area = root.querySelector("textarea");
     area.value = text;
+    root.getElementById("save").onclick = () => saveJson(record, env);
     root.getElementById("close").onclick = () => host.remove();
     const copy = async () => {
       try {
@@ -110,7 +122,7 @@
   }
 
   if (typeof window === "undefined" && typeof module !== "undefined") {
-    module.exports = { normalize, load };
+    module.exports = { normalize, load, saveJson };
     return;
   }
   if (window.__PROMPTEXPLORER_NATIVE__) {
