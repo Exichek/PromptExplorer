@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "PromptExplorer — импорт с Civitai",
+  "version": "0.1.0",
+  "description": "Передаёт данные открытого арта Civitai в локальный PromptExplorer на проверку.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArEcTsOZmNmeVvxlL4U57hb7a4zYuG2+xLtxCVKTIYXQyriEbUqFwLiu016ggTnSwDrLHcVvJku9l8c+Oavr6zFDCqM0shor2DojXCu9c1lXZGOENvpwhKHkYB0JF++ss1tSV6xRz9m8J1lhALNBktZhIP6Oy82YRT3RidMZqRIZTR6Ju2H7W7rgtswHRRyGElTm8kA9PQyHOdJUb8RHRqSWHKcKixSuplUITmQB4FQoOUJuU3Zb2gQELlHVNRogpXcw4p/eiN8d9bT7SxNo7td0w+ikwQe9G+3GkYnT24MphaIQNH5ESjzxG5gkYEh25IfcIBupIzKyWrMa5HS4a4QIDAQAB",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_popup": "popup.html", "default_title": "Передать арт в PromptExplorer"}
+}
