@@ -59,6 +59,25 @@
     const envelope = entry?.result?.data;
     const record = normalize(envelope?.json ?? envelope, id);
     record.source_url = env.location.origin + "/images/" + id;
+    // URL берём из записи текущего изображения, не из миниатюр соседних артов.
+    try {
+      const detailResponse = await env.fetch("/api/trpc/image.get?input=" + input, {
+        credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(15000),
+      });
+      if (detailResponse.ok) {
+        const detailPayload = await detailResponse.json();
+        const detailEntry = Array.isArray(detailPayload) ? detailPayload[0] : detailPayload;
+        const detailEnvelope = detailEntry?.result?.data;
+        const detail = detailEnvelope?.json ?? detailEnvelope;
+        if (String(detail?.id) === String(id) && typeof detail.url === "string") {
+          const rawUrl = /^[a-f0-9-]{36}$/i.test(detail.url)
+            ? "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/" + detail.url + "/width=512/" + id + ".jpeg"
+            : detail.url;
+          const image = new URL(rawUrl);
+          if (image.protocol === "https:" && ["image.civitai.com", "image.civitai.red"].includes(image.hostname)) record.url = image.href;
+        }
+      }
+    } catch { /* Метаданные сохраняются и при недоступности превью. */ }
     return record;
   }
 
@@ -92,6 +111,10 @@
 
   if (typeof window === "undefined" && typeof module !== "undefined") {
     module.exports = { normalize, load };
+    return;
+  }
+  if (window.__PROMPTEXPLORER_NATIVE__) {
+    window.__PROMPTEXPLORER_EXPORT__ = { load, normalize };
     return;
   }
   void load(window).then(record => present(record, window)).catch(error => {

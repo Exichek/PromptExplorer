@@ -85,10 +85,13 @@ class CivitaiImportDialog(QDialog):
         self.copy_url.setPlaceholderText("Ссылка на источник · необязательно")
         self.resolve_names = QCheckBox("Уточнить названия моделей и LoRA через API")
         self.resolve_names.setChecked(True)
+        self.copy_preview = QCheckBox("Загрузить превью, если источник передал ссылку на картинку")
+        self.copy_preview.setChecked(True)
         copy_layout.addWidget(self.paste)
         copy_layout.addWidget(self.text)
         copy_layout.addWidget(self.copy_url)
         copy_layout.addWidget(self.resolve_names)
+        copy_layout.addWidget(self.copy_preview)
         copy_hint = QLabel(
             "COPY ALL может не включать модель и LoRA. Для полного переноса ресурсов используйте помощник ниже."
         )
@@ -128,9 +131,15 @@ class CivitaiImportDialog(QDialog):
                     html=self.text.metadata_html,
                     source_url=self.copy_url.text(),
                 )
-                if self.resolve_names.isChecked():
+                if self.resolve_names.isChecked() or (
+                    self.copy_preview.isChecked() and result.preview_url
+                ):
                     self._busy(True)
-                    self.loader.start_paste(result)
+                    self.loader.start_paste(
+                        result,
+                        include_preview=self.copy_preview.isChecked(),
+                        resolve_names=self.resolve_names.isChecked(),
+                    )
                 else:
                     self._loaded(result)
         except ValueError as exc:
