@@ -1,6 +1,7 @@
 """Выбрать способ импорта Civitai и подготовить черновик для редактора."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QTabWidget,
@@ -15,7 +17,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...browser_helper import write_helper_page
 from ...civitai import ImportedPrompt, parse_import
+from ...paths import app_data_dir
 from ..civitai_loader import CivitaiLoader
 from ..utils import theme_qss
 
@@ -86,10 +90,13 @@ class CivitaiImportDialog(QDialog):
         copy_layout.addWidget(self.copy_url)
         copy_layout.addWidget(self.resolve_names)
         copy_hint = QLabel(
-            "Copy All переносит доступные метаданные. Саму картинку можно добавить в следующем окне."
+            "COPY ALL может не включать модель и LoRA. Для полного переноса ресурсов используйте помощник ниже."
         )
         copy_hint.setWordWrap(True)
         copy_layout.addWidget(copy_hint)
+        self.helper_button = QPushButton("Помощник для браузера · модель и LoRA")
+        self.helper_button.clicked.connect(self.open_browser_helper)
+        copy_layout.addWidget(self.helper_button)
         self.tabs.addTab(link_page, "По ссылке")
         self.tabs.addTab(copy_page, "Copy All / JSON")
         layout.addWidget(self.tabs)
@@ -132,6 +139,15 @@ class CivitaiImportDialog(QDialog):
     def _busy(self, busy):
         self.tabs.setEnabled(not busy)
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(not busy)
+
+    def open_browser_helper(self):
+        """Открыть локальную страницу установки закладки по явному нажатию кнопки."""
+        try:
+            path = write_helper_page(app_data_dir())
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve()))):
+                raise OSError("Не удалось открыть браузер. Страница помощника: " + str(path))
+        except OSError as exc:
+            QMessageBox.warning(self, "Помощник для браузера", str(exc))
 
     def _loaded(self, result):
         self.draft = result

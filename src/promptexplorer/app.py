@@ -9,6 +9,7 @@ from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from . import __version__
+from .browser_helper import write_helper_page
 from .constants import APP_NAME, DB_FILENAME, ORG_NAME, THEME_ICON_PX
 from .db import DB
 from .paths import app_data_dir
@@ -52,6 +53,15 @@ def _check_import_smoke(window: MainWindow) -> None:
         raise RuntimeError("Проверка сборки: превью импорта не сохранилось.")
     source.deleteLater()
     editor.deleteLater()
+    source = CivitaiImportDialog(window.icon, window.theme, window)
+    source.tabs.setCurrentIndex(1)
+    source.text.setPlainText("forest, soft light")
+    source.prepare()
+    if source.draft is None or source.draft.positive != "forest, soft light":
+        raise RuntimeError("Проверка сборки: импорт отдельного промта недоступен.")
+    if not write_helper_page(app_data_dir()).is_file():
+        raise RuntimeError("Проверка сборки: помощник для браузера недоступен.")
+    source.deleteLater()
 
 
 def main() -> int:

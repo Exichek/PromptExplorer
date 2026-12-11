@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Перенос ресурсов Civitai в PromptExplorer</title>
+<style>body{background:#15171c;color:#e5e8ee;font:18px/1.6 system-ui;max-width:850px;margin:60px auto;padding:24px}h1{line-height:1.2}a{color:#7dc5ff}.bookmark{display:inline-block;background:#315b85;color:white;text-decoration:none;padding:14px 24px;border-radius:12px}li{margin:14px 0}.note{color:#aab3c4}code{background:#252932;padding:2px 6px;border-radius:5px}</style>
+<h1>Промты, модель и LoRA одним переносом</h1>
+<p>Обычная COPY ALL на Civitai может не включать Resources used. Эта закладка получает
+доступные вам данные открытого арта вместе с именами ресурсов и весами.</p>
+<ol>
+<li>Включите панель закладок браузера: <code>Ctrl+Shift+B</code>.</li>
+<li>Перетащите эту кнопку на панель закладок:<br><a class="bookmark" href="__BOOKMARKLET__">В PromptExplorer</a></li>
+<li>Откройте нужный арт на Civitai в браузере, где вы вошли в свой аккаунт. Нажмите созданную закладку.</li>
+<li>На странице появится окно с количеством полученных ресурсов. Нажмите «Скопировать».</li>
+<li>В приложении: <b>Импорт с Civitai → Copy All / JSON → Вставить из буфера обмена → Заполнить форму</b>.</li>
+</ol>
+<p>В редакторе проверьте название, checkpoint, LoRA и веса. Картинку можно добавить кнопкой «Загрузить».</p>
+<p class="note">Закладка запрашивает только данные текущего изображения у самого Civitai и копирует JSON.
+Она не читает пароль или cookies и не отправляет метаданные сторонним сервисам.
+Скрытые автором или недоступные вашему аккаунту данные получить нельзя.
+Если сайт изменит формат ответа, помощник сообщит об ошибке.</p>
+</html>
