@@ -50,6 +50,8 @@ jobs:
         run: python -m promptexplorer --smoke-test
       - name: Проверить браузерный импорт без сети
         run: python -m promptexplorer --smoke-browser
+      - name: Проверить протокол расширения без браузера
+        run: python -c "from promptexplorer.browser_bridge import self_test; self_test()"
       - name: Собрать пакет Python
         run: python -m build --no-isolation
 
@@ -90,11 +92,15 @@ jobs:
             if (-not $process.WaitForExit(30000)) { Stop-Process -Id $process.Id; throw 'Проверка запуска превысила 30 секунд' }
             if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
+          $hostCheck = Start-Process -FilePath dist/PromptExplorerBrowserHost/PromptExplorerBrowserHost.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
+          if (-not $hostCheck.WaitForExit(30000)) { Stop-Process -Id $hostCheck.Id; throw 'Компонент связи не завершил проверку' }
+          if ($hostCheck.ExitCode -ne 0) { exit $hostCheck.ExitCode }
       - name: Проверить сборку Linux
         if: runner.os == 'Linux'
         run: |
           QT_QPA_PLATFORM=offscreen dist/PromptExplorer/PromptExplorer --smoke-test
           QT_QPA_PLATFORM=offscreen dist/PromptExplorer/PromptExplorer --smoke-browser
+          dist/PromptExplorerBrowserHost/PromptExplorerBrowserHost --self-test
       - name: Сохранить приложение
         run: python scripts/package.py
       - name: Загрузить архив и контрольную сумму
@@ -107,3 +113,24 @@ jobs:
             dist/PromptExplorer-*.sha256
           if-no-files-found: error
           retention-days: 14
+
+  extension_preview:
+    name: Тестовый комплект расширения
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/chrome-extension'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Опубликовать проверенный комплект как предварительную сборку
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name PromptExplorer-Windows --dir release-files
+          release_tag="preview-v0.12.0-${GITHUB_SHA:0:7}"
+          gh release create "$release_tag" release-files/*.zip release-files/*.sha256 --target "$GITHUB_SHA" --prerelease --title "PromptExplorer 0.12.0 — расширение Chrome, тестовая сборка" --notes-file docs/extension-release-notes.md

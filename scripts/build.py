@@ -17,3 +17,8 @@ subprocess.run(
     cwd=root,
     check=True,
 )
+subprocess.run(
+    [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", str(root / "BrowserHost.spec")],
+    cwd=root,
+    check=True,
+)
