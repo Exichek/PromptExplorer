@@ -1,5 +1,7 @@
 """Выбрать способ импорта Civitai и подготовить черновик для редактора."""
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -7,6 +9,8 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -18,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...browser_helper import write_helper_page
-from ...civitai import ImportedPrompt, image_link, parse_import
+from ...civitai import ImportedPrompt, image_link, parse_import, read_import_file
 from ...paths import app_data_dir
 from ..civitai_loader import CivitaiLoader
 from ..utils import theme_qss
@@ -54,7 +58,7 @@ class CivitaiImportDialog(QDialog):
         self.draft: ImportedPrompt | None = None
         layout = QVBoxLayout(self)
         hint = QLabel(
-            "Вставьте ссылку или нажмите Copy All на сайте. Затем проверьте заполненную форму."
+            "Вставьте JSON из помощника или откройте файл. Проверьте заполненную форму перед сохранением."
         )
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -69,15 +73,17 @@ class CivitaiImportDialog(QDialog):
         link_layout.addWidget(self.url)
         link_layout.addWidget(self.include_preview)
         self.use_session = QCheckBox("Войти в Civitai и импортировать через сессию приложения")
-        self.use_session.setChecked(True)
+        self.use_session.setChecked(False)
         link_layout.addWidget(self.use_session)
         access_hint = QLabel(
-            "При первом импорте откроется Civitai для входа. Затем достаточно ссылки. Вход в Chrome и вход в приложении независимы."
+            "Публичный API не требует входа. Вход через приложение включается отдельно; для JSON он не нужен."
         )
         access_hint.setWordWrap(True)
         link_layout.addWidget(access_hint)
         link_layout.addStretch()
         self.paste = QPushButton("Вставить из буфера обмена")
+        self.open_file = QPushButton("Открыть JSON-файл")
+        self.open_file.clicked.connect(self.choose_json_file)
         self.text = MetadataPasteEdit()
         self.text.setPlaceholderText(
             "На сайте: Generation data → Copy All. Здесь: Ctrl+V или кнопка выше."
@@ -91,7 +97,10 @@ class CivitaiImportDialog(QDialog):
         self.resolve_names.setChecked(True)
         self.copy_preview = QCheckBox("Загрузить превью, если источник передал ссылку на картинку")
         self.copy_preview.setChecked(True)
-        copy_layout.addWidget(self.paste)
+        import_buttons = QHBoxLayout()
+        import_buttons.addWidget(self.paste)
+        import_buttons.addWidget(self.open_file)
+        copy_layout.addLayout(import_buttons)
         copy_layout.addWidget(self.text)
         copy_layout.addWidget(self.copy_url)
         copy_layout.addWidget(self.resolve_names)
@@ -106,6 +115,7 @@ class CivitaiImportDialog(QDialog):
         copy_layout.addWidget(self.helper_button)
         self.tabs.addTab(link_page, "По ссылке")
         self.tabs.addTab(copy_page, "Copy All / JSON")
+        self.tabs.setCurrentIndex(1)
         layout.addWidget(self.tabs)
         self.status = QLabel("")
         self.status.setTextFormat(Qt.PlainText)
@@ -166,6 +176,20 @@ class CivitaiImportDialog(QDialog):
     def _busy(self, busy):
         self.tabs.setEnabled(not busy)
         self.buttons.button(QDialogButtonBox.Ok).setEnabled(not busy)
+
+    def choose_json_file(self):
+        """Загрузить файл в форму; отмена или ошибка сохраняет текущий ввод."""
+        path, _ = QFileDialog.getOpenFileName(self, "Открыть данные арта", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            text = read_import_file(path)
+        except (OSError, ValueError) as exc:
+            self.status.setText("Не удалось открыть JSON: " + str(exc))
+            return
+        self.text.setPlainText(text)
+        self.copy_url.clear()
+        self.status.setText(f"Файл «{Path(path).name}» загружен. Нажмите «Заполнить форму».")
 
     def open_browser_helper(self):
         """Открыть локальную страницу установки закладки по явному нажатию кнопки."""

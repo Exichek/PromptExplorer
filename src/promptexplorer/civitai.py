@@ -5,6 +5,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from .metadata import write_metadata
@@ -12,6 +13,23 @@ from .metadata import write_metadata
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 SITE_HOSTS = {"civitai.com", "www.civitai.com", "civitai.red", "www.civitai.red"}
 MEDIA_HOSTS = {"image.civitai.com", "image.civitai.red"}
+
+
+def read_import_file(path: str | Path) -> str:
+    """Прочитать ограниченный UTF-8 JSON, не меняя библиотеку и не обращаясь к сети."""
+    with Path(path).open("rb") as stream:
+        data = stream.read(MAX_IMPORT_BYTES + 1)
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ValueError("Файл JSON слишком большой: допускается до 2 МБ.")
+    try:
+        text = data.decode("utf-8-sig")
+        raw = _load_json(text)
+    except UnicodeError as exc:
+        raise ValueError("Сохраните JSON в кодировке UTF-8.") from exc
+    if not isinstance(raw, dict):
+        raise ValueError("Файл должен содержать JSON одной картинки.")
+    parse_import(text)
+    return text
 
 
 def image_link(value: str) -> tuple[str, int]:
@@ -268,7 +286,7 @@ def parse_import(
         parser.feed(html)
         if parser.value is not None:
             text = parser.value
-    text = text.strip().lstrip("\ufeff")
+    text = text.strip().lstrip("\ufeff").strip()
     if text.startswith(("{", "[")):
         try:
             raw = _load_json(text)
