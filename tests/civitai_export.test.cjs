@@ -2,6 +2,16 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { normalize, load } = require("../src/promptexplorer/resources/civitai_export.js");
+const { saveJson } = require("../src/promptexplorer/resources/civitai_export.js");
+test("Сохраняет JSON-файл с ресурсами и ссылкой на превью", async () => {
+  let blob, clicked=false, revoked=false;
+  const link={click(){clicked=true;}};
+  const record={id:123,url:"https://image.civitai.com/example.png",meta:{prompt:"forest",civitaiResources:[{name:"Light",type:"lora",weight:0.4}]}};
+  saveJson(record,{Blob,document:{createElement(){return link;}},URL:{createObjectURL(value){blob=value;return "blob:local";},revokeObjectURL(){revoked=true;}},setTimeout(fn){fn();}});
+  assert.equal(link.download,"Civitai-123.json");
+  assert.deepEqual(JSON.parse(await blob.text()),record);
+  assert.ok(clicked && revoked);
+});
 const data = {
   meta: { prompt: "forest", negativePrompt: "blur", steps: 30, seed: "9223372036854775807" },
   resources: [
