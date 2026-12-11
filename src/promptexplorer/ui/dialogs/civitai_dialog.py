@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...browser_helper import write_helper_page
-from ...civitai import ImportedPrompt, parse_import
+from ...civitai import ImportedPrompt, image_link, parse_import
 from ...paths import app_data_dir
 from ..civitai_loader import CivitaiLoader
 from ..utils import theme_qss
@@ -46,6 +46,7 @@ class CivitaiImportDialog(QDialog):
 
     def __init__(self, icon, theme, parent=None):
         super().__init__(parent)
+        self.theme = theme
         self.setWindowTitle("Импорт с Civitai")
         self.setWindowIcon(icon)
         self.setStyleSheet(theme_qss(theme))
@@ -67,8 +68,11 @@ class CivitaiImportDialog(QDialog):
         link_layout.addWidget(QLabel("Ссылка на изображение:"))
         link_layout.addWidget(self.url)
         link_layout.addWidget(self.include_preview)
+        self.use_session = QCheckBox("Войти в Civitai и импортировать через сессию приложения")
+        self.use_session.setChecked(True)
+        link_layout.addWidget(self.use_session)
         access_hint = QLabel(
-            "Если публичный API не отдаёт картинку или её параметры, используйте вкладку Copy All."
+            "При первом импорте откроется Civitai для входа. Затем достаточно ссылки. Вход в Chrome и вход в приложении независимы."
         )
         access_hint.setWordWrap(True)
         link_layout.addWidget(access_hint)
@@ -85,10 +89,13 @@ class CivitaiImportDialog(QDialog):
         self.copy_url.setPlaceholderText("Ссылка на источник · необязательно")
         self.resolve_names = QCheckBox("Уточнить названия моделей и LoRA через API")
         self.resolve_names.setChecked(True)
+        self.copy_preview = QCheckBox("Загрузить превью, если источник передал ссылку на картинку")
+        self.copy_preview.setChecked(True)
         copy_layout.addWidget(self.paste)
         copy_layout.addWidget(self.text)
         copy_layout.addWidget(self.copy_url)
         copy_layout.addWidget(self.resolve_names)
+        copy_layout.addWidget(self.copy_preview)
         copy_hint = QLabel(
             "COPY ALL может не включать модель и LoRA. Для полного переноса ресурсов используйте помощник ниже."
         )
@@ -120,6 +127,20 @@ class CivitaiImportDialog(QDialog):
         """Загрузить ссылку или локально разобрать вставленные данные."""
         try:
             if self.tabs.currentIndex() == 0:
+                source_url, _ = image_link(self.url.text())
+                if self.use_session.isChecked():
+                    from .civitai_browser import CivitaiBrowserDialog
+
+                    browser = CivitaiBrowserDialog(source_url, self.theme, self)
+                    try:
+                        if browser.exec() == QDialog.Accepted and browser.draft is not None:
+                            self._busy(True)
+                            self.loader.start_paste(
+                                browser.draft, include_preview=self.include_preview.isChecked()
+                            )
+                    finally:
+                        browser.deleteLater()
+                    return
                 self._busy(True)
                 self.loader.start(self.url.text(), self.include_preview.isChecked())
             else:
@@ -128,9 +149,15 @@ class CivitaiImportDialog(QDialog):
                     html=self.text.metadata_html,
                     source_url=self.copy_url.text(),
                 )
-                if self.resolve_names.isChecked():
+                if self.resolve_names.isChecked() or (
+                    self.copy_preview.isChecked() and result.preview_url
+                ):
                     self._busy(True)
-                    self.loader.start_paste(result)
+                    self.loader.start_paste(
+                        result,
+                        include_preview=self.copy_preview.isChecked(),
+                        resolve_names=self.resolve_names.isChecked(),
+                    )
                 else:
                     self._loaded(result)
         except ValueError as exc:

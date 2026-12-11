@@ -7,8 +7,9 @@ a = Analysis(
     [str(root / 'run.py')],
     pathex=[str(root / 'src')],
     datas=[(str(root / 'src/promptexplorer/resources'), 'promptexplorer/resources')],
-    binaries=[], hiddenimports=[], hookspath=[], hooksconfig={}, runtime_hooks=[],
-    excludes=['PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets', 'PySide6.QtPdf'],
+    binaries=[], hookspath=[], hooksconfig={}, runtime_hooks=[],
+    hiddenimports=['PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets'],
+    excludes=['PySide6.QtPdf'],
     noarchive=False,
 )
 if sys.platform == 'win32':

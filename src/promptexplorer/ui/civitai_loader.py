@@ -44,6 +44,7 @@ class CivitaiLoader(QObject):
 
     def start(self, source_url: str, include_preview: bool):
         self.cancel()
+        self.resolve_names = True
         self.result = None
         self.source_url, self.image_id = image_link(source_url)
         self.origin = "https://" + urlsplit(self.source_url).hostname
@@ -56,14 +57,15 @@ class CivitaiLoader(QObject):
             f"{self.origin}/api/v1/images?imageId={self.image_id}&withMeta=true", self._image
         )
 
-    def start_paste(self, result):
+    def start_paste(self, result, *, include_preview=False, resolve_names=True):
         """Уточнить имена ресурсов Copy All; при сбое оставить локальный черновик."""
         self.cancel()
         self.result = result
         self.item = result.source_data
         self.source_url = result.metadata.get("source_url", "")
         self.origin = "https://" + (urlsplit(self.source_url).hostname or "civitai.com")
-        self.include_preview = False
+        self.include_preview = include_preview
+        self.resolve_names = resolve_names
         self.versions, self.notes = {}, []
         self._active = True
         self.deadline.start(45000)
@@ -173,7 +175,7 @@ class CivitaiLoader(QObject):
         self._prepare_resources()
 
     def _prepare_resources(self):
-        self.pending = resource_versions(self.item)
+        self.pending = resource_versions(self.item) if getattr(self, "resolve_names", True) else []
         if len(self.pending) > 16:
             self.notes.append("Уточняются имена первых 16 ресурсов; остальные сохранены с ID.")
             self.pending = self.pending[:16]

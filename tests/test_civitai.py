@@ -558,6 +558,26 @@ def test_copy_all_dialog_prepares_draft_without_network(qapp):
     dialog.deleteLater()
 
 
+def test_pasted_record_downloads_preview_without_resolving_names(qapp):
+    loader = CivitaiLoader()
+    draft = parse_import(
+        json.dumps(
+            {
+                "id": 123,
+                "meta": {"prompt": "forest"},
+                "url": "https://image.civitai.com/example.png",
+            }
+        )
+    )
+    requests = mock_network(loader, [Reply(image_bytes(800, 400))])
+    loaded = []
+    loader.loaded.connect(loaded.append)
+    loader.start_paste(draft, include_preview=True, resolve_names=False)
+    events(qapp)
+    assert len(requests) == 1
+    assert QImage.fromData(loaded[0].preview).size().height() == 256
+
+
 def test_plain_paste_opens_review_with_explicit_missing_data_warning(qapp):
     dialog = CivitaiImportDialog(QIcon(), "dark")
     dialog.tabs.setCurrentIndex(1)

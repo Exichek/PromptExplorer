@@ -10,6 +10,15 @@ const data = {
     { modelType: "LORA", modelName: "Detail", versionName: "v1", modelVersionId: 21, strength: 0 },
   ],
 };
+test("Свёрнутый список страницы не ограничивает ресурсы и превью берётся по ID", async () => {
+  const all = { ...data, resources: [...data.resources, {modelType:"LORA", modelName:"Hidden one", strength:0.6}, {modelType:"LORA", modelName:"Hidden two", strength:0.8}] };
+  const env = {location:{protocol:"https:",hostname:"civitai.com",pathname:"/images/123",origin:"https://civitai.com"}, document: {querySelector(){throw new Error("Не читать видимые строки");}},
+    fetch: async url => ({ok:true,headers:new Headers(),text:async()=>JSON.stringify({result:{data:{json:all}}}),json:async()=>({result:{data:{json:{id:123,url:"https://image.civitai.com/example.png"}}}})})};
+  const record=await load(env);
+  assert.equal(record.meta.civitaiResources.length,5);
+  assert.equal(record.meta.civitaiResources[4].weight,0.8);
+  assert.equal(record.url,"https://image.civitai.com/example.png");
+});
 test("Переносит отдельный список ресурсов и нулевой вес", () => {
   const result = normalize(data, 123);
   assert.equal(result.meta.civitaiResources[0].name, "Forest");
@@ -17,6 +26,11 @@ test("Переносит отдельный список ресурсов и н�
   assert.equal(result.meta.civitaiResources[2].weight, 0);
   assert.equal(result.meta.seed, "9223372036854775807");
   assert.equal(data.meta.civitaiResources, undefined);
+});
+test("Преобразует UUID текущего арта в URL миниатюры", async () => {
+  const env = {location:{protocol:"https:",hostname:"civitai.com",pathname:"/images/123",origin:"https://civitai.com"}, fetch:async()=>({ok:true,headers:new Headers(),text:async()=>JSON.stringify({result:{data:{json:data}}}),json:async()=>({result:{data:{json:{id:123,url:"11111111-2222-4333-8444-555555555555"}}}})})};
+  const record=await load(env);
+  assert.match(record.url,/\/11111111-2222-4333-8444-555555555555\/width=512\/123.jpeg$/);
 });
 test("Запрашивает только текущую картинку у того же сайта", async () => {
   let request;
