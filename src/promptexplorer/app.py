@@ -4,7 +4,7 @@ import sys
 import tempfile
 from logging.handlers import RotatingFileHandler
 
-from PySide6.QtCore import QLibraryInfo, QSettings, QTimer, QTranslator
+from PySide6.QtCore import QCoreApplication, QLibraryInfo, QSettings, Qt, QTimer, QTranslator
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
@@ -66,12 +66,17 @@ def _check_import_smoke(window: MainWindow) -> None:
 
 def main() -> int:
     """Запустить приложение, закрывая базу и журнал при любом способе выхода."""
+    if "--smoke-browser" in sys.argv:
+        from .browser_check import main as check_browser
+
+        return check_browser()
     if "--version" in sys.argv:
         print(f"{APP_NAME} {__version__}")
         return 0
     if "--smoke-test" in sys.argv:
         # Автоматическая проверка не открывает окна поверх других приложений.
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setOrganizationName(ORG_NAME)
     app.setApplicationName(APP_NAME)

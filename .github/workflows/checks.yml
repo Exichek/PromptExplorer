@@ -48,6 +48,8 @@ jobs:
         run: python -m pytest -q
       - name: Проверить запуск приложения
         run: python -m promptexplorer --smoke-test
+      - name: Проверить браузерный импорт без сети
+        run: python -m promptexplorer --smoke-browser
       - name: Собрать пакет Python
         run: python -m build --no-isolation
 
@@ -83,12 +85,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $process = Start-Process -FilePath dist/PromptExplorer/PromptExplorer.exe -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
-          if (-not $process.WaitForExit(30000)) { Stop-Process -Id $process.Id; throw 'Проверка запуска превысила 30 секунд' }
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          foreach ($checkArgument in @('--smoke-test', '--smoke-browser')) {
+            $process = Start-Process -FilePath dist/PromptExplorer/PromptExplorer.exe -ArgumentList $checkArgument -WindowStyle Hidden -PassThru
+            if (-not $process.WaitForExit(30000)) { Stop-Process -Id $process.Id; throw 'Проверка запуска превысила 30 секунд' }
+            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          }
       - name: Проверить сборку Linux
         if: runner.os == 'Linux'
-        run: QT_QPA_PLATFORM=offscreen dist/PromptExplorer/PromptExplorer --smoke-test
+        run: |
+          QT_QPA_PLATFORM=offscreen dist/PromptExplorer/PromptExplorer --smoke-test
+          QT_QPA_PLATFORM=offscreen dist/PromptExplorer/PromptExplorer --smoke-browser
       - name: Сохранить приложение
         run: python scripts/package.py
       - name: Загрузить архив и контрольную сумму
